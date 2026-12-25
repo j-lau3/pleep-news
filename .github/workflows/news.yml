@@ -57,10 +57,15 @@ jobs:
           if [ -n "$POST_ID" ]; then args+=(--post "$POST_ID")
           elif [ -n "$LATEST" ]; then args+=(--latest "$LATEST"); fi
           python3 news_to_discord.py "${args[@]}"
+      # Separate from Discord: a failure there must not hold up Reddit.
+      - name: Update the Reddit feed
+        if: ${{ !cancelled() && !inputs.dry_run }}
+        timeout-minutes: 5
+        run: python3 reddit_feed.py
       - name: Save what was posted
         if: always()
         run: |
-          git add posted.json 2>/dev/null || exit 0
+          for f in posted.json feed.json; do [ ! -f "$f" ] || git add "$f"; done
           git diff --cached --quiet && exit 0
           git -c user.name="github-actions[bot]" -c user.email="41898283+github-actions[bot]@users.noreply.github.com" commit -m "Posted news"
           git push
