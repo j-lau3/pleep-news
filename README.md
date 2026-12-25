@@ -26,7 +26,7 @@ Delightful encounters take place on the night of a new moon!
 
 A post that fits Discord's 2,000 characters is one message. A longer one takes the fewest messages that can all break naturally (two for most events): before a section, then before a dropdown section, between paragraphs or between lines, each cut near an even split. One extra message beats cutting a sentence; only text with no natural break at all is cut after a sentence or between words. Only the first message pings, only the configured role, and links don't unfurl previews.
 
-Each post is sent once. When several come out together, they go out oldest first, one whole post after another. If Discord fails partway through a post, the next run picks up at the message it stopped on instead of repeating the start; a post that fails three runs in a row is skipped so it can't hold up the rest.
+Each post is sent once. When several come out together, they go out oldest first, one whole post after another. If Discord fails partway through a post, the next run picks up at the message it stopped on instead of repeating the start; a post that fails 12 runs in a row (at least 3 hours) is skipped so it can't hold up the rest.
 
 ## Setup
 
@@ -50,7 +50,7 @@ A webhook can only post messages, so creating events takes a bot:
 
 For each post with an **Event Period**, the bot creates an external event: the full title as the name, the post's exact times read as local time in `NEWS_EVENT_TZ` (the game's times are local, "4:00 a.m." wherever you are), the opening paragraph plus "For more information: <link>" as the description, the banner as the cover and the post as the location. A ":59" end rounds up to the hour (3:59 a.m. ends at 4:00), as the server's events always have. The bot replaces creating these events by hand; it reuses an existing event for the same post, so retries don't duplicate it. Events that are already over get none.
 
-After that it runs every hour. The first scheduled run only records the posts already on the site, so the channel isn't flooded; from then on each new post is sent once. `posted.json` (committed by the workflow) remembers what was sent.
+After that it is scheduled every 15 minutes (GitHub often starts scheduled runs late or skips some). The first scheduled run only records the posts already on the site, so the channel isn't flooded; from then on each new post is sent once. `posted.json` (committed by the workflow) remembers what was sent.
 
 ## Reddit feed
 

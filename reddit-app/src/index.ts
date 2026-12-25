@@ -5,20 +5,44 @@ import { poll, postNewest, postTitle, type Article, type Deps, type Entry } from
 import { body } from "./richtext.ts";
 
 const FEED = "https://raw.githubusercontent.com/j-lau3/pleep-news/main/feed.json";
+/** Set by the build: true under `npm run dev`, false in what gets published. */
+declare const DEV: boolean;
 const ENTRIES = "articles";
 const LOCK = "lock";
 
+/** Reddit's upload errors can be pages long and carry upload credentials: keep the ends. */
+const brief = (e: unknown) => String(e).replace(/^(.{120}).*(.{160})$/s, "$1 ... $2");
+
+/** Reddit's media service can fail on a perfectly good image, so try a few times. */
+async function uploadImage(url: string): Promise<string> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return (await media.upload({ url, type: /\.gif($|\?)/i.test(url) ? "gif" : "image" })).mediaUrl;
+    } catch (e) {
+      if (tries === 3) throw e;
+      console.warn(`image upload failed, trying again: ${brief(e)}`);
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+  }
+}
+
 async function uploadImages(article: Article): Promise<Map<string, string>> {
   const urls = article.blocks.flatMap((b) => ("image" in b ? [b.image] : []));
-  const uploaded = await Promise.allSettled(
-    urls.map((url) => media.upload({ url, type: /\.gif($|\?)/i.test(url) ? "gif" : "image" })),
-  );
+  const uploaded = await Promise.allSettled(urls.map(uploadImage));
   const images = new Map<string, string>();
   uploaded.forEach((r, n) => {
-    if (r.status === "fulfilled") images.set(urls[n]!, r.value.mediaUrl);
-    else console.error(`image left out: ${urls[n]}: ${r.reason}`);
+    if (r.status === "fulfilled") images.set(urls[n]!, r.value);
+    else console.error(`image left out: ${urls[n]}: ${brief(r.reason)}`);
   });
   return images;
+}
+
+async function readFeed(): Promise<Article[]> {
+  const res = await fetch(FEED);
+  if (!res.ok) throw new Error(`feed: HTTP ${res.status}`);
+  const feed = (await res.json()) as { version: number; posts: Article[] };
+  if (feed.version !== 1 || !feed.posts?.length) throw new Error("feed: unexpected content");
+  return feed.posts;
 }
 
 const deps: Deps = {
@@ -28,11 +52,16 @@ const deps: Deps = {
     return { enabled: s.enabled ?? true, bundles: s.bundles ?? true };
   },
   async feed() {
-    const res = await fetch(FEED);
-    if (!res.ok) throw new Error(`feed: HTTP ${res.status}`);
-    const feed = (await res.json()) as { version: number; posts: Article[] };
-    if (feed.version !== 1 || !feed.posts?.length) throw new Error("feed: unexpected content");
-    return feed.posts;
+    if (DEV) {
+      // Lets the app be tried out before Reddit approves the feed's domain.
+      try {
+        return await readFeed();
+      } catch (e) {
+        console.warn(`using the sample feed: ${e}`);
+        return (await import("./sample-feed.json")).default.posts as Article[];
+      }
+    }
+    return readFeed();
   },
   async entries() {
     const raw = await redis.hGetAll(ENTRIES);
@@ -108,6 +137,8 @@ createServer(async (req, res) => {
     status = 500;
     reply = { error: String(e) };
   }
-  res.writeHead(status, { "Content-Type": "application/json" });
-  res.end(JSON.stringify(reply));
+  // Devvit rejects a reply that has no Content-Length.
+  const json = JSON.stringify(reply);
+  res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(json) });
+  res.end(json);
 }).listen(getServerPort());

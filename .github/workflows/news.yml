@@ -1,5 +1,5 @@
 # Copies new official Pokémon Sleep news posts into Discord, word for word.
-# Hourly; posted.json (committed back) remembers what was sent. The first run
+# Every 15 minutes, though GitHub often runs it late; posted.json (committed back) remembers what was sent. The first run
 # only records what's already there, so the channel isn't flooded.
 # Secret: NEWS_WEBHOOK_URL (the channel's webhook: Edit Channel > Integrations > Webhooks).
 # Optional: NEWS_PING_ROLE_ID, NEWS_IMAGES=off; events need secret DISCORD_BOT_TOKEN and
@@ -10,7 +10,7 @@ name: News to Discord
 
 on:
   schedule:
-    - cron: "23 * * * *"
+    - cron: "8,23,38,53 * * * *"
   workflow_dispatch:
     inputs:
       post_id:
