@@ -1,0 +1,47 @@
+{
+  "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
+  "name": "pleep-news",
+  "server": { "dir": "dist/server", "entry": "index.cjs" },
+  "permissions": {
+    "http": { "domains": ["raw.githubusercontent.com"] },
+    "media": true,
+    "reddit": true,
+    "redis": true
+  },
+  "triggers": { "onAppInstall": "/internal/poll" },
+  "scheduler": {
+    "tasks": { "poll": { "endpoint": "/internal/poll", "cron": "*/5 * * * *" } }
+  },
+  "menu": {
+    "items": [
+      {
+        "label": "Post one news article now",
+        "description": "The newest official article this app hasn't posted yet",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/post-newest"
+      }
+    ]
+  },
+  "settings": {
+    "subreddit": {
+      "enabled": {
+        "type": "boolean",
+        "label": "Post new articles automatically",
+        "helpText": "Articles that come out while this is off are not posted later.",
+        "defaultValue": true
+      },
+      "bundles": {
+        "type": "boolean",
+        "label": "Include shop bundle articles",
+        "defaultValue": true
+      },
+      "flairId": {
+        "type": "string",
+        "label": "Post flair template ID",
+        "helpText": "Mod Tools > Post flair > copy the flair's ID. Empty for no flair."
+      }
+    }
+  },
+  "scripts": { "build": "npm run build", "dev": "npm run watch" }
+}

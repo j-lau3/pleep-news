@@ -1,0 +1,28 @@
+{
+  "name": "pleep-news-reddit",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.18"
+  },
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/server/index.cjs",
+    "dev": "devvit playtest",
+    "watch": "npm run build -- --watch=forever",
+    "check": "tsc",
+    "test": "node --test test/*.test.ts",
+    "login": "devvit login",
+    "publish-app": "npm run check && npm test && devvit publish"
+  },
+  "dependencies": {
+    "@devvit/shared-types": "^0.15.9",
+    "@devvit/web": "^0.15.9",
+    "marked": "^18.4.4"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "devvit": "^0.15.9",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  }
+}

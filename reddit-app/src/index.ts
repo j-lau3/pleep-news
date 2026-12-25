@@ -1,0 +1,113 @@
+// The Devvit side: endpoints named in devvit.json, and the real Deps.
+import { context, createServer, getServerPort, media, reddit, redis, settings } from "@devvit/web/server";
+import type { UiResponse } from "@devvit/web/shared";
+import { poll, postNewest, postTitle, type Article, type Deps, type Entry } from "./news.ts";
+import { body } from "./richtext.ts";
+
+const FEED = "https://raw.githubusercontent.com/j-lau3/pleep-news/main/feed.json";
+const ENTRIES = "articles";
+const LOCK = "lock";
+
+async function uploadImages(article: Article): Promise<Map<string, string>> {
+  const urls = article.blocks.flatMap((b) => ("image" in b ? [b.image] : []));
+  const uploaded = await Promise.allSettled(
+    urls.map((url) => media.upload({ url, type: /\.gif($|\?)/i.test(url) ? "gif" : "image" })),
+  );
+  const images = new Map<string, string>();
+  uploaded.forEach((r, n) => {
+    if (r.status === "fulfilled") images.set(urls[n]!, r.value.mediaUrl);
+    else console.error(`image left out: ${urls[n]}: ${r.reason}`);
+  });
+  return images;
+}
+
+const deps: Deps = {
+  now: Date.now,
+  async settings() {
+    const s = await settings.getAll<{ enabled?: boolean; bundles?: boolean }>();
+    return { enabled: s.enabled ?? true, bundles: s.bundles ?? true };
+  },
+  async feed() {
+    const res = await fetch(FEED);
+    if (!res.ok) throw new Error(`feed: HTTP ${res.status}`);
+    const feed = (await res.json()) as { version: number; posts: Article[] };
+    if (feed.version !== 1 || !feed.posts?.length) throw new Error("feed: unexpected content");
+    return feed.posts;
+  },
+  async entries() {
+    const raw = await redis.hGetAll(ENTRIES);
+    return Object.fromEntries(Object.entries(raw).map(([id, v]) => [id, JSON.parse(v) as Entry]));
+  },
+  async save(entries) {
+    await redis.hSet(ENTRIES, Object.fromEntries(Object.entries(entries).map(([id, e]) => [id, JSON.stringify(e)])));
+  },
+  async findPost(title, since) {
+    const me = await reddit.getAppUser();
+    if (!me) throw new Error("could not look up the app's own account");
+    const posts = await reddit.getPostsByUser({ username: me.username, sort: "new", limit: 50, pageSize: 50 }).all();
+    return posts.find(
+      (p) => p.title === title && p.subredditName === context.subredditName && p.createdAt.getTime() >= since,
+    )?.id;
+  },
+  async submit(article, withImages) {
+    const images = withImages ? await uploadImages(article) : new Map<string, string>();
+    const flairId = (await settings.get<string>("flairId"))?.trim();
+    const post = await reddit.submitPost({
+      subredditName: context.subredditName,
+      title: postTitle(article),
+      richtext: body(article, images),
+      sendreplies: false,
+      ...(flairId ? { flairId } : {}),
+    });
+    return post.id;
+  },
+};
+
+/** Runs one at a time; undefined if another run is still going. */
+async function locked<T>(work: () => Promise<T>): Promise<{ result: T } | undefined> {
+  const token = crypto.randomUUID();
+  try {
+    await redis.set(LOCK, token, { nx: true, expiration: new Date(Date.now() + 2 * 60 * 1000) });
+  } catch {
+    // Redis may answer a refused nx with an error; the check below settles who holds it.
+  }
+  if ((await redis.get(LOCK)) !== token) return undefined;
+  try {
+    return { result: await work() };
+  } finally {
+    if ((await redis.get(LOCK)) === token) await redis.del(LOCK);
+  }
+}
+
+async function handle(path: string | undefined): Promise<UiResponse> {
+  if (path === "/internal/poll") {
+    const run = await locked(() => poll(deps));
+    console.log(run?.result ?? "another run is still going");
+    return {};
+  }
+  if (path === "/internal/post-newest") {
+    try {
+      const run = await locked(() => postNewest(deps));
+      if (!run) return { showToast: "Already posting. Try again in a minute." };
+      return { showToast: run.result ? "Posted." : "Every article in the feed is already posted." };
+    } catch (e) {
+      console.error(e);
+      return { showToast: `Could not post: ${e instanceof Error ? e.message : e}`.slice(0, 200) };
+    }
+  }
+  throw new Error(`unknown endpoint ${path}`);
+}
+
+createServer(async (req, res) => {
+  let status = 200;
+  let reply: unknown;
+  try {
+    reply = await handle(req.url);
+  } catch (e) {
+    console.error(e);
+    status = 500;
+    reply = { error: String(e) };
+  }
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(reply));
+}).listen(getServerPort());

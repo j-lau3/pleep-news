@@ -54,7 +54,7 @@ After that it runs every hour. The first scheduled run only records the posts al
 
 ## Reddit feed
 
-Each run also updates `feed.json`: the 15 newest posts as Reddit markdown, with images in their original places. It is what a Reddit app reads to post the same news; the app itself isn't here yet. The feed doesn't depend on Discord, so a failure there doesn't hold it up. A post is read once; run `python3 reddit_feed.py --rebuild` to pick up later edits.
+Each run also updates `feed.json`: the 15 newest posts as Reddit markdown, with images in their original places. The Reddit app in [`reddit-app/`](reddit-app/README.md) reads it from `main` and posts the same news. The feed doesn't depend on Discord, so a failure there doesn't hold it up. A post is read once; run `python3 reddit_feed.py --rebuild` to pick up later edits.
 
 ## Locally
 
