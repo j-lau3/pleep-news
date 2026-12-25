@@ -45,7 +45,7 @@ from pathlib import Path
 SITE = "https://www.pokemonsleep.net"
 LIST = SITE + "/en/news/page/{}/"
 POST = SITE + "/en/news/{}/"
-PAGES = 3  # 15 posts: more than ever come out between hourly runs
+PAGES = 3  # 15 posts: more than ever come out between runs
 STATE = Path(__file__).resolve().parent / "posted.json"
 KEEP = 300
 LIMIT = 2000  # Discord message content limit
@@ -565,7 +565,7 @@ def post_one(post_id: str, webhook: str, start: int = 0, sent=lambda n: None) ->
 
 # posted.json: {"posted": [ids, oldest first], "partial": {id: messages sent},
 # "failures": {id: failed runs}}. A post failing MAX_TRIES runs in a row is skipped.
-MAX_TRIES = 3
+MAX_TRIES = 12  # at least 3 hours of runs every 15 minutes
 
 
 def load_state() -> dict | None:
