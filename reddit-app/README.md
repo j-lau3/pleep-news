@@ -30,10 +30,12 @@ Needs Node.js 24.18 or later.
 
 ```sh
 npm install
-npx devvit init       # once: registers the app under your Reddit account
-npm run dev           # runs it in a test subreddit and streams the logs
+npx devvit init --force   # once: registers the app under your Reddit account
+npm run dev               # runs it in a test subreddit and streams the logs
 npm run check && npm test
-npm run publish-app   # checks, then submits a version for Reddit's review
+npm run publish-app       # checks, then submits a version for Reddit's review
 ```
+
+Until Reddit approves the fetch domain, `npm run dev` uses `src/sample-feed.json`, a saved copy of the feed. Published versions never include it.
 
 `src/news.ts` decides what to post and when, `src/richtext.ts` formats it, and `src/index.ts` connects both to Reddit.

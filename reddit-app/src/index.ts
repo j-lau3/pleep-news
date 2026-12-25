@@ -5,6 +5,8 @@ import { poll, postNewest, postTitle, type Article, type Deps, type Entry } from
 import { body } from "./richtext.ts";
 
 const FEED = "https://raw.githubusercontent.com/j-lau3/pleep-news/main/feed.json";
+/** Set by the build: true under `npm run dev`, false in what gets published. */
+declare const DEV: boolean;
 const ENTRIES = "articles";
 const LOCK = "lock";
 
@@ -21,6 +23,14 @@ async function uploadImages(article: Article): Promise<Map<string, string>> {
   return images;
 }
 
+async function readFeed(): Promise<Article[]> {
+  const res = await fetch(FEED);
+  if (!res.ok) throw new Error(`feed: HTTP ${res.status}`);
+  const feed = (await res.json()) as { version: number; posts: Article[] };
+  if (feed.version !== 1 || !feed.posts?.length) throw new Error("feed: unexpected content");
+  return feed.posts;
+}
+
 const deps: Deps = {
   now: Date.now,
   async settings() {
@@ -28,11 +38,16 @@ const deps: Deps = {
     return { enabled: s.enabled ?? true, bundles: s.bundles ?? true };
   },
   async feed() {
-    const res = await fetch(FEED);
-    if (!res.ok) throw new Error(`feed: HTTP ${res.status}`);
-    const feed = (await res.json()) as { version: number; posts: Article[] };
-    if (feed.version !== 1 || !feed.posts?.length) throw new Error("feed: unexpected content");
-    return feed.posts;
+    if (DEV) {
+      // Lets the app be tried out before Reddit approves the feed's domain.
+      try {
+        return await readFeed();
+      } catch (e) {
+        console.warn(`using the sample feed: ${e}`);
+        return (await import("./sample-feed.json")).default.posts as Article[];
+      }
+    }
+    return readFeed();
   },
   async entries() {
     const raw = await redis.hGetAll(ENTRIES);

@@ -1,14 +1,15 @@
 {
-  "name": "pleep-news-reddit",
+  "name": "pleep-news",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=24.18"
   },
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/server/index.cjs",
+    "bundle": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/server/index.cjs --minify-syntax",
+    "build": "npm run bundle -- --define:DEV=false",
     "dev": "devvit playtest",
-    "watch": "npm run build -- --watch=forever",
+    "watch": "npm run bundle -- --define:DEV=true --watch=forever",
     "check": "tsc",
     "test": "node --test test/*.test.ts",
     "login": "devvit login",

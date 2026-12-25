@@ -8,7 +8,6 @@
     "reddit": true,
     "redis": true
   },
-  "triggers": { "onAppInstall": "/internal/poll" },
   "scheduler": {
     "tasks": { "poll": { "endpoint": "/internal/poll", "cron": "*/5 * * * *" } }
   },
