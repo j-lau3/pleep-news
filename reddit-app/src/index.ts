@@ -10,15 +10,29 @@ declare const DEV: boolean;
 const ENTRIES = "articles";
 const LOCK = "lock";
 
+/** Reddit's upload errors can be pages long and carry upload credentials: keep the ends. */
+const brief = (e: unknown) => String(e).replace(/^(.{120}).*(.{160})$/s, "$1 ... $2");
+
+/** Reddit's media service can fail on a perfectly good image, so try a few times. */
+async function uploadImage(url: string): Promise<string> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return (await media.upload({ url, type: /\.gif($|\?)/i.test(url) ? "gif" : "image" })).mediaUrl;
+    } catch (e) {
+      if (tries === 3) throw e;
+      console.warn(`image upload failed, trying again: ${brief(e)}`);
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+  }
+}
+
 async function uploadImages(article: Article): Promise<Map<string, string>> {
   const urls = article.blocks.flatMap((b) => ("image" in b ? [b.image] : []));
-  const uploaded = await Promise.allSettled(
-    urls.map((url) => media.upload({ url, type: /\.gif($|\?)/i.test(url) ? "gif" : "image" })),
-  );
+  const uploaded = await Promise.allSettled(urls.map(uploadImage));
   const images = new Map<string, string>();
   uploaded.forEach((r, n) => {
-    if (r.status === "fulfilled") images.set(urls[n]!, r.value.mediaUrl);
-    else console.error(`image left out: ${urls[n]}: ${r.reason}`);
+    if (r.status === "fulfilled") images.set(urls[n]!, r.value);
+    else console.error(`image left out: ${urls[n]}: ${brief(r.reason)}`);
   });
   return images;
 }
@@ -123,6 +137,8 @@ createServer(async (req, res) => {
     status = 500;
     reply = { error: String(e) };
   }
-  res.writeHead(status, { "Content-Type": "application/json" });
-  res.end(JSON.stringify(reply));
+  // Devvit rejects a reply that has no Content-Length.
+  const json = JSON.stringify(reply);
+  res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(json) });
+  res.end(json);
 }).listen(getServerPort());
