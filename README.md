@@ -52,10 +52,15 @@ For each post with an **Event Period**, the bot creates an external event: the f
 
 After that it runs every hour. The first scheduled run only records the posts already on the site, so the channel isn't flooded; from then on each new post is sent once. `posted.json` (committed by the workflow) remembers what was sent.
 
+## Reddit feed
+
+Each run also updates `feed.json`: the 15 newest posts as Reddit markdown, with images in their original places. It is what a Reddit app reads to post the same news; the app itself isn't here yet. The feed doesn't depend on Discord, so a failure there doesn't hold it up. A post is read once; run `python3 reddit_feed.py --rebuild` to pick up later edits.
+
 ## Locally
 
 ```sh
 python3 news_to_discord.py --dry-run --latest 2   # preview the two newest posts
+python3 reddit_feed.py --dry-run                  # preview the Reddit version
 python3 -m unittest discover -s tests
 ```
 
