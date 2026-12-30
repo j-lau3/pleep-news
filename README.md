@@ -56,11 +56,22 @@ After that it runs every hour. The first scheduled run only records the posts al
 
 Each run also updates `feed.json`: the 15 newest posts as Reddit markdown, with images in their original places. The Reddit app in [`reddit-app/`](reddit-app/README.md) reads it from `main` and posts the same news. The feed doesn't depend on Discord, so a failure there doesn't hold it up. A post is read once; run `python3 reddit_feed.py --rebuild` to pick up later edits.
 
+## LeetCode daily
+
+A separate bot in this repo: `leetcode_to_discord.py` posts [LeetCode's daily challenge](https://leetcode.com/problemset/) into a Discord channel, which can be on a different server from the news. The message links the problem, with its difficulty, acceptance rate, topics (behind a spoiler) and a countdown to the next one.
+
+1. In that channel: **Edit Channel → Integrations → Webhooks → New Webhook**, then **Copy Webhook URL**.
+2. In this repo: Actions secret `LEETCODE_WEBHOOK_URL` with that URL. Optional variable: `LEETCODE_PING_ROLE_ID`.
+3. **Actions → LeetCode to Discord → Run workflow** to post today's problem now. `dry_run` only prints; `force` posts again.
+
+The problem changes at 00:00 UTC (7 or 8 p.m. in New York), and the first scheduled run after that posts it. GitHub often starts scheduled runs hours late, so the time varies from day to day. The date last posted is kept in the Actions cache.
+
 ## Locally
 
 ```sh
 python3 news_to_discord.py --dry-run --latest 2   # preview the two newest posts
 python3 reddit_feed.py --dry-run                  # preview the Reddit version
+python3 leetcode_to_discord.py --dry-run           # preview today's LeetCode problem
 python3 -m unittest discover -s tests
 ```
 

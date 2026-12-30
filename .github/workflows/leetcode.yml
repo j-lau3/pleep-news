@@ -1,0 +1,85 @@
+# Posts LeetCode's daily challenge into Discord, once per problem.
+# GitHub delays and drops scheduled runs by hours, so this asks for many slots and
+# the first one to run after 00:00 UTC posts; the rest see it's done and stop.
+# What was posted lives in the Actions cache, not in a commit: a second workflow
+# pushing to main could make news.yml's push of posted.json fail and repeat news.
+# Secret: LEETCODE_WEBHOOK_URL. Optional variable: LEETCODE_PING_ROLE_ID.
+name: LeetCode to Discord
+
+on:
+  schedule:
+    - cron: "4,19,34,49 * * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Post today's problem even if it already went out"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Only print what would be sent"
+        type: boolean
+        default: false
+  # On a PR: run the tests and a dry run against the real LeetCode API.
+  pull_request:
+    paths:
+      - leetcode_to_discord.py
+      - news_to_discord.py
+      - tests/test_leetcode_to_discord.py
+      - .github/workflows/leetcode.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: leetcode-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tests
+      - run: python3 leetcode_to_discord.py --dry-run
+
+  post:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      LEETCODE_WEBHOOK_URL: ${{ secrets.LEETCODE_WEBHOOK_URL }}
+      LEETCODE_PING_ROLE_ID: ${{ vars.LEETCODE_PING_ROLE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Load what was posted
+        uses: actions/cache/restore@v4
+        with:
+          path: .leetcode
+          key: leetcode-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: leetcode-
+      - name: Post the daily challenge
+        id: post
+        env:
+          FORCE: ${{ inputs.force }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          # Not set up yet: say so instead of failing (and emailing) every slot.
+          if [ -z "$LEETCODE_WEBHOOK_URL" ] && [ "$DRY_RUN" != "true" ]; then
+            echo "::warning::LEETCODE_WEBHOOK_URL is not set, nothing posted"
+            exit 0
+          fi
+          args=()
+          [ "$DRY_RUN" = "true" ] && args+=(--dry-run)
+          [ "$FORCE" = "true" ] && args+=(--force)
+          before=$(cat .leetcode/last_posted 2>/dev/null || true)
+          python3 leetcode_to_discord.py "${args[@]}"
+          after=$(cat .leetcode/last_posted 2>/dev/null || true)
+          [ "$before" = "$after" ] || echo "posted=true" >> "$GITHUB_OUTPUT"
+      - name: Save what was posted
+        if: steps.post.outputs.posted == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .leetcode
+          key: leetcode-${{ github.run_id }}-${{ github.run_attempt }}
